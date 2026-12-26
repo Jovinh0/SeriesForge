@@ -323,7 +323,7 @@ function ViabilityTeam({
         <StatusPill viable={result.viable} />
       </div>
 
-      {!result.viable && result.first_blocking_reason && (
+      {!result.viable && result.first_blocking_reason && !result.role_conflict && (
         <p className="blocking-reason"><AlertTriangle size={14} /> {result.first_blocking_reason}</p>
       )}
       {result.role_conflict && (
@@ -365,7 +365,7 @@ function ViabilityPanel({
           <div className="first-blocker">
             <span>First blocking point</span>
             <strong>Game {evaluation.first_blocking_location.game} · {evaluation.first_blocking_location.team}</strong>
-            <small>{evaluation.first_blocking_location.reason}</small>
+            <small>{evaluation.first_blocking_location.reason?.startsWith("Role conflict:") ? "Role conflict details are shown below." : evaluation.first_blocking_location.reason}</small>
           </div>
         )}
       </div>
@@ -496,7 +496,7 @@ function DraftBoard({
                   const championOptions = allChampionsForTeam(series, team).filter((champion) => !bans.includes(champion));
                   return (
                     <div className="ban-group" key={team}>
-                      <div className="ban-group-label"><span>{team}</span><small>{bans.length} active</small></div>
+                      <div className="ban-group-label"><span>{team}</span><small>{bans.length} ban{bans.length === 1 ? "" : "s"} active</small></div>
                       <div className="ban-chips">
                         {bans.map((champion) => (
                           <button className="ban-chip" type="button" key={champion} onClick={() => onRemoveBan(gameNumber, team, champion)} title={`Remove ${champion} ban`}>
@@ -606,49 +606,69 @@ function PoolEditor({
   onStyleChange: (team: string, role: Role, champion: string, value: string) => void;
   onStyleCommit: (team: string, role: Role, champion: string) => void;
 }) {
+  const [activeTeam, setActiveTeam] = useState(series.teams[0]);
+
   return (
     <div className="pool-editor-grid">
-      {series.teams.map((team) => (
-        <article className="pool-team-card" key={team}>
-          <div className="pool-team-heading">
-            <div>
-              <span className="eyebrow">{team}</span>
-              <h3>Player champion pools</h3>
-            </div>
-            <Activity size={18} className="muted-icon" />
+      <div className="pool-team-tabs" role="tablist" aria-label="Player pool team">
+        {series.teams.map((team) => (
+          <button
+            id={`pool-tab-${team.toLowerCase()}`}
+            key={team}
+            type="button"
+            role="tab"
+            aria-selected={activeTeam === team}
+            aria-controls="active-player-pools"
+            onClick={() => setActiveTeam(team)}
+          >
+            {team}
+          </button>
+        ))}
+      </div>
+      <article
+        className="pool-team-card"
+        id="active-player-pools"
+        role="tabpanel"
+        aria-labelledby={`pool-tab-${activeTeam.toLowerCase()}`}
+      >
+        <div className="pool-team-heading">
+          <div>
+            <span className="eyebrow">{activeTeam}</span>
+            <h3>Player champion pools</h3>
           </div>
-          <div className="role-pool-list">
-            {ROLES.map((role) => {
-              const pool = series.pools[team]?.[role];
-              const scoreOptions = evaluation?.pool_scores[team]?.[role] ?? [];
-              return (
-                <div className="role-pool" key={role}>
-                  <div className="role-pool-heading">
-                    <div><span className="role-dot" /> <strong>{role}</strong></div>
-                    <span>{pool?.player ?? "No player configured"}</span>
-                  </div>
-                  {pool?.champions.length ? pool.champions.map((option) => (
-                    <PoolChampionRow
-                      key={option.champion}
-                      branch={branch}
-                      team={team}
-                      role={role}
-                      option={option}
-                      score={scoreOptions.find((scoreOption) => scoreOption.champion === option.champion)?.score ?? null}
-                      onConfidenceChange={(value) => onConfidenceChange(team, role, option.champion, value)}
-                      onConfidenceCommit={() => onConfidenceCommit(team, role, option.champion)}
-                      onStyleChange={(value) => onStyleChange(team, role, option.champion, value)}
-                      onStyleCommit={() => onStyleCommit(team, role, option.champion)}
-                    />
-                  )) : (
-                    <div className="empty-pool">No champions configured for this role.</div>
-                  )}
+          <Activity size={18} className="muted-icon" />
+        </div>
+        <div className="role-pool-list">
+          {ROLES.map((role) => {
+            const pool = series.pools[activeTeam]?.[role];
+            const scoreOptions = evaluation?.pool_scores[activeTeam]?.[role] ?? [];
+            return (
+              <div className="role-pool" key={role}>
+                <div className="role-pool-heading">
+                  <div><span className="role-dot" /> <strong>{role}</strong></div>
+                  <span>{pool?.player ?? "No player configured"}</span>
                 </div>
-              );
-            })}
-          </div>
-        </article>
-      ))}
+                {pool?.champions.length ? pool.champions.map((option) => (
+                  <PoolChampionRow
+                    key={option.champion}
+                    branch={branch}
+                    team={activeTeam}
+                    role={role}
+                    option={option}
+                    score={scoreOptions.find((scoreOption) => scoreOption.champion === option.champion)?.score ?? null}
+                    onConfidenceChange={(value) => onConfidenceChange(activeTeam, role, option.champion, value)}
+                    onConfidenceCommit={() => onConfidenceCommit(activeTeam, role, option.champion)}
+                    onStyleChange={(value) => onStyleChange(activeTeam, role, option.champion, value)}
+                    onStyleCommit={() => onStyleCommit(activeTeam, role, option.champion)}
+                  />
+                )) : (
+                  <div className="empty-pool">No champions configured for this role.</div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </article>
     </div>
   );
 }
@@ -919,6 +939,7 @@ function App() {
       <div className="tools">
         <button className="button primary" onClick={() => replacePlans(preset(sample, "engage"), "Early Engage Gamble")}>Demo: Early Engage Gamble</button>
         <button className="button" onClick={() => replacePlans(preset(sample, "ban"), "Non-Carrying Ban", 2)}>Demo: Non-Carrying Ban</button>
+        <button className="button" onClick={() => replacePlans(preset(sample, "flex"), "Demo: Flex-Pick Conflict")}>Demo: Flex-Pick Conflict</button>
         <button className="button secondary" onClick={() => replacePlans(preset(sample, "reset"), "Sample reset")}>Reset Sample</button>
         <button className="button" onClick={() => download("json", JSON.stringify({ version: 1, ...plans, evaluation }, null, 2))}>Export memo (.json)</button>
         <button className="button" onClick={() => fileInput.current?.click()}>Import memo</button>
@@ -970,7 +991,7 @@ function App() {
           }
         />
         <div className="active-branch-banner">
-          <div><span>Editing</span><strong>{BRANCH_LABELS[activeBranch]}</strong><small>{BRANCH_SUBTITLES[activeBranch]} · {histories[activeBranch].length} history events retained</small></div>
+          <div><span>Editing</span><strong>{BRANCH_LABELS[activeBranch]}</strong><small>{BRANCH_SUBTITLES[activeBranch]} · {histories[activeBranch].length} history event{histories[activeBranch].length === 1 ? "" : "s"} retained</small></div>
           <div className="server-eval-label"><Activity size={15} /> {evaluationError ? "Evaluation unavailable" : isEvaluating ? "Evaluating latest branch state…" : "Scores synced with rules engine"}</div>
         </div>
         <DraftBoard

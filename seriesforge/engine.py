@@ -170,9 +170,14 @@ def _role_conflict_reason(options: dict[str, list[str]]) -> str:
             if len(champions) < len(roles):
                 role_names = ", ".join(roles)
                 champion_names = ", ".join(sorted(champions)) or "none"
+                remaining = (
+                    "1 champion remains"
+                    if len(champions) == 1
+                    else f"{len(champions)} champions remain"
+                )
                 return (
                     f"Role conflict: {role_names} need {len(roles)} distinct champions, "
-                    f"but only {len(champions)} remain ({champion_names}); a champion cannot fill two roles."
+                    f"but only {remaining} ({champion_names}); a champion cannot fill two roles."
                 )
     return "Role conflict: the remaining role pools cannot be assigned distinct champions."
 

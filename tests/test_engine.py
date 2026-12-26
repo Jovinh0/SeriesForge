@@ -115,6 +115,40 @@ def test_sample_fixture_is_synthetic_and_loads_five_role_pools():
     assert "Aegis Warden" in {option.champion for option in series.pool_for("Northstar", "Jungle").champions}
 
 
+def test_sample_flex_option_keeps_baseline_late_games_viable_with_distinct_assignments():
+    fixture_path = Path(__file__).parents[1] / "data" / "sample_series.json"
+    series = SeriesState.from_dict(json.loads(fixture_path.read_text(encoding="utf-8")))
+    top = {option.champion for option in series.pool_for("Northstar", "Top").champions}
+    jungle = {option.champion for option in series.pool_for("Northstar", "Jungle").champions}
+
+    assert "Aegis Warden" in top & jungle
+    for game_number in (4, 5):
+        result = analyze_viability(series, game_number, "Northstar")
+        assert result.viable
+        assert len(result.assignments) == 5
+        assert len(set(result.assignments.values())) == 5
+
+
+def test_sample_flex_picks_and_bans_create_real_conflict_without_double_assignment():
+    fixture_path = Path(__file__).parents[1] / "data" / "sample_series.json"
+    series = SeriesState.from_dict(json.loads(fixture_path.read_text(encoding="utf-8")))
+    series.games[0].picks["Northstar"] = {"Top": "Ironbark", "Jungle": "Mossrunner"}
+    plan_b = series.clone()
+    series.games[3].bans["Northstar"].extend(["Cloudstep", "Glasswing"])
+    plan_b.games[3].bans["Northstar"].append("Cloudstep")
+
+    plan_a_result = analyze_viability(series, 4, "Northstar")
+    plan_b_result = analyze_viability(plan_b, 4, "Northstar")
+
+    assert not plan_a_result.viable
+    assert plan_a_result.options["Top"] == ("Aegis Warden",)
+    assert plan_a_result.options["Jungle"] == ("Aegis Warden",)
+    assert plan_a_result.assignments == {}
+    assert "1 champion remains" in plan_a_result.first_blocking_reason
+    assert plan_b_result.viable
+    assert len(set(plan_b_result.assignments.values())) == 5
+
+
 @pytest.mark.parametrize("game_number", [4, 5])
 def test_late_game_explanation_names_first_fearless_block(game_number):
     series = make_series(top_blue=[ChampionOption("Ironbark")])

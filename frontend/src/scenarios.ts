@@ -2,7 +2,7 @@ import type { BranchEvaluation, BranchKey, EvaluateResponse, Role, SeriesState, 
 
 export type Plans = Record<BranchKey, SeriesState>;
 
-export function preset(sample: SeriesState, mode: "engage" | "ban" | "reset"): Plans {
+export function preset(sample: SeriesState, mode: "engage" | "ban" | "reset" | "flex"): Plans {
   const plan_a = structuredClone(sample);
   const plan_b = structuredClone(sample);
   const [team] = sample.teams;
@@ -18,6 +18,12 @@ export function preset(sample: SeriesState, mode: "engage" | "ban" | "reset"): P
   } else if (mode === "ban") {
     plan_a.games[0].bans[team] = [engage];
     for (const plan of [plan_a, plan_b]) plan.games[1].picks[team] = { Support: engage };
+  } else if (mode === "flex") {
+    for (const plan of [plan_a, plan_b]) {
+      plan.games[0].picks[team] = { Top: "Ironbark", Jungle: "Mossrunner" };
+      plan.games[3].bans[team] = ["Cloudstep"];
+    }
+    plan_a.games[3].bans[team].push("Glasswing");
   }
   return { plan_a, plan_b };
 }
@@ -42,11 +48,17 @@ export function chain(plan: SeriesState, result: BranchEvaluation) {
   if (!first) return [];
   const { game, team, reason } = first;
   const record = result.games[game === 4 ? "4" : "5"];
-  const options = record.teams[team].options;
+  const teamResult = record.teams[team];
+  const options = teamResult.options;
   const empty = (Object.keys(options) as Role[]).filter(role => !options[role].length);
-  const affected = empty.flatMap(role => plan.pools[team][role]?.champions.map(c => c.champion) ?? []);
+  const overlapping = teamResult.role_conflict
+    ? (Object.keys(options) as Role[]).filter(role =>
+      (Object.keys(options) as Role[]).some(other => other !== role && options[role].some(name => options[other].includes(name))))
+    : [];
+  const affectedRoles = empty.length ? empty : overlapping;
+  const affected = affectedRoles.flatMap(role => plan.pools[team][role]?.champions.map(c => c.champion) ?? []);
   const locks = record.fearless_blocks.filter(lock => affected.includes(lock.champion));
-  const bans = Object.values(plan.games[game - 1].bans).flat().filter(name => affected.includes(name));
+  const bans = (plan.games[game - 1].bans[team] ?? []).filter(name => affected.includes(name));
   return [
     [...locks.map(lock => `Game ${lock.picked_in_game} pick: ${lock.champion}`),
       ...bans.map(name => `Game ${game} ban: ${name}`)].join(" · ") || "Current draft",
@@ -57,7 +69,7 @@ export function chain(plan: SeriesState, result: BranchEvaluation) {
 
 export function readMemo(text: string, sample: SeriesState): Plans {
   const data = JSON.parse(text);
-  const invalid = () => { throw new Error("Invalid or incompatible SeriesForge memo."); };
+  const invalid = (): never => { throw new Error("Invalid or incompatible SeriesForge memo."); };
   if (data.version !== 1) invalid();
   function restore(input: SeriesState) {
     const plan = structuredClone(sample);
@@ -66,10 +78,14 @@ export function readMemo(text: string, sample: SeriesState): Plans {
       for (const [role, pool] of Object.entries(plan.pools[team])) {
         const saved = input.pools[team][role as Role]!.champions;
         for (const option of pool.champions) {
-          const value = saved.find(item => item.champion === option.champion)!;
-          if (!Number.isFinite(value.confidence) || value.confidence < 0 || value.confidence > 1 || typeof value.style !== "string") invalid();
-          option.confidence = value.confidence;
-          option.style = value.style;
+          const value = saved.find(item => item.champion === option.champion);
+          if (value) {
+            if (!Number.isFinite(value.confidence) || value.confidence < 0 || value.confidence > 1 || typeof value.style !== "string") invalid();
+            option.confidence = value.confidence;
+            option.style = value.style;
+          } else if (team !== sample.teams[0] || role !== "Top" || option.champion !== "Aegis Warden") {
+            invalid();
+          }
         }
       }
     }

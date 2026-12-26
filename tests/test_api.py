@@ -32,6 +32,57 @@ def test_sample_returns_synthetic_bo5_and_player_pools():
     assert "Aegis Warden" in {
         option["champion"] for option in sample["pools"]["Northstar"]["Jungle"]["champions"]
     }
+    assert "Aegis Warden" in {
+        option["champion"] for option in sample["pools"]["Northstar"]["Top"]["champions"]
+    }
+
+
+def test_sample_baseline_has_five_distinct_assignments_for_both_late_games():
+    response = client.post("/api/evaluate", json={"plan_a": SAMPLE_SERIES, "plan_b": SAMPLE_SERIES})
+    result = response.json()
+
+    assert response.status_code == 200
+    for branch in ("plan_a", "plan_b"):
+        for game_number in ("4", "5"):
+            for team_result in result[branch]["games"][game_number]["teams"].values():
+                assert team_result["viable"] is True
+                assert len(team_result["assignments"]) == 5
+                assert len(set(team_result["assignments"].values())) == 5
+
+
+def test_evaluate_flex_pick_conflict_preset_keeps_plan_b_viable():
+    plan_a = deepcopy(SAMPLE_SERIES)
+    plan_b = deepcopy(SAMPLE_SERIES)
+    for plan in (plan_a, plan_b):
+        plan["games"][0]["picks"]["Northstar"] = {"Top": "Ironbark", "Jungle": "Mossrunner"}
+        plan["games"][3]["bans"]["Northstar"] = ["Cloudstep"]
+    plan_a["games"][3]["bans"]["Northstar"].append("Glasswing")
+
+    for role, champion in (("Top", "Ironbark"), ("Jungle", "Mossrunner")):
+        response = client.post(
+            "/api/validate-pick",
+            json={"series": plan_a, "game_number": 1, "team": "Northstar", "role": role, "champion": champion},
+        )
+        assert response.status_code == 200
+        assert response.json()["allowed"] is True
+
+    response = client.post("/api/evaluate", json={"plan_a": plan_a, "plan_b": plan_b})
+    result = response.json()
+    conflict = result["plan_a"]["games"]["4"]["teams"]["Northstar"]
+
+    assert response.status_code == 200
+    assert conflict["viable"] is False
+    assert conflict["options"]["Top"] == ["Aegis Warden"]
+    assert conflict["options"]["Jungle"] == ["Aegis Warden"]
+    assert conflict["role_conflict"].startswith("Role conflict:")
+    assert "1 champion remains" in conflict["role_conflict"]
+    assert "cannot fill two roles" in conflict["role_conflict"]
+    assert conflict["assignments"] == {}
+    plan_b_game_four = result["plan_b"]["games"]["4"]["teams"]["Northstar"]
+    assert plan_b_game_four["viable"] is True
+    assert len(set(plan_b_game_four["assignments"].values())) == 5
+    for branch in ("plan_a", "plan_b"):
+        assert result[branch]["games"]["5"]["teams"]["Northstar"]["viable"] is True
 
 
 def test_evaluate_returns_both_branches_and_edited_confidence_scores():

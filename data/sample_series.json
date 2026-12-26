@@ -10,7 +10,7 @@
   ],
   "pools": {
     "Northstar": {
-      "Top": {"player": "N-Fable", "champions": [{"champion": "Ironbark", "confidence": 0.91, "style": "frontline"}, {"champion": "Cloudstep", "confidence": 0.78, "style": "split-push"}]},
+      "Top": {"player": "N-Fable", "champions": [{"champion": "Ironbark", "confidence": 0.91, "style": "frontline"}, {"champion": "Cloudstep", "confidence": 0.78, "style": "split-push"}, {"champion": "Aegis Warden", "confidence": 0.76, "style": "flex-engage"}]},
       "Jungle": {"player": "N-Rill", "champions": [{"champion": "Aegis Warden", "confidence": 0.89, "style": "engage"}, {"champion": "Mossrunner", "confidence": 0.83, "style": "tempo"}, {"champion": "Glasswing", "confidence": 0.70, "style": "carry"}]},
       "Mid": {"player": "N-Lumen", "champions": [{"champion": "Starweaver", "confidence": 0.92, "style": "control"}, {"champion": "Cinderfox", "confidence": 0.81, "style": "burst"}]},
       "Bot": {"player": "N-Pixel", "champions": [{"champion": "Dawnstring", "confidence": 0.90, "style": "scaling"}, {"champion": "Quickquill", "confidence": 0.80, "style": "lane-pressure"}]},

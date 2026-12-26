@@ -220,22 +220,25 @@ select:hover, input[type="text"]:hover { border-color: #3a4657; }
 .ban-select { width: auto; min-width: 78px; height: 24px; padding-left: 5px; color: var(--text-faint); border-style: dashed; font-size: 9px; }
 
 .backend-badge { gap: 6px; padding: 7px 9px; color: var(--green); border: 1px solid rgba(110, 231, 164, 0.2); border-radius: 5px; background: var(--green-soft); font-size: 10px; font-weight: 700; }
-.pool-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }
-.pool-team-card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-card); }
-.pool-team-heading { align-items: flex-start; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.pool-editor-grid { display: grid; gap: 10px; margin-top: 24px; }
+.pool-team-tabs { display: flex; gap: 3px; width: max-content; max-width: 100%; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.pool-team-tabs button { min-height: 31px; padding: 0 12px; color: var(--text-soft); border: 0; border-radius: 5px; background: transparent; font-size: 11px; font-weight: 700; }
+.pool-team-tabs button[aria-selected="true"] { color: var(--text); background: var(--bg-card-raised); }
+.pool-team-card { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-card); }
+.pool-team-heading { align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
 .pool-team-heading h3 { margin-top: 6px; font-size: 14px; }
-.role-pool-list { display: grid; gap: 9px; margin-top: 12px; }
+.role-pool-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .role-pool { border: 1px solid var(--line-soft); border-radius: 6px; overflow: hidden; }
-.role-pool-heading { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; background: var(--bg-elevated); }
+.role-pool-heading { display: flex; justify-content: space-between; align-items: center; padding: 7px 8px; background: var(--bg-elevated); }
 .role-pool-heading > div { gap: 6px; }
 .role-pool-heading strong { font-size: 11px; }
 .role-pool-heading > span { color: var(--text-faint); font-size: 10px; }
 .role-dot { width: 6px; height: 6px; border-radius: 99px; background: var(--cyan); }
-.pool-champion-row { padding: 10px; border-top: 1px solid var(--line-soft); }
+.pool-champion-row { padding: 8px; border-top: 1px solid var(--line-soft); }
 .champion-row-topline { gap: 8px; }
 .champion-name { font-size: 11px; font-weight: 700; }
 .score-label { color: var(--green); font-size: 10px; }
-.pool-control-grid { display: grid; grid-template-columns: 1fr 105px; gap: 13px; margin-top: 9px; }
+.pool-control-grid { display: grid; grid-template-columns: minmax(0, 1fr) 95px; gap: 9px; margin-top: 8px; }
 .pool-control-grid label { display: grid; gap: 5px; color: var(--text-faint); font-size: 9px; }
 .pool-control-grid label span { display: flex; justify-content: space-between; gap: 7px; }
 .pool-control-grid label b { color: var(--text-soft); font-weight: 700; }
@@ -267,7 +270,7 @@ input[type="text"] { height: 28px; padding: 0 7px; font-size: 10px; }
   .main-content { width: min(100% - 32px, 720px); padding-top: 34px; }
   .dashboard-intro, .section-header { align-items: flex-start; flex-direction: column; }
   .intro-fact { max-width: none; }
-  .branch-grid, .viability-grid, .pool-editor-grid { grid-template-columns: 1fr; }
+  .branch-grid, .viability-grid { grid-template-columns: 1fr; }
   .section-header .button, .section-header .branch-toggle, .section-header .backend-badge { align-self: stretch; }
   .section-header .button { width: 100%; }
   .branch-toggle { width: max-content; }
@@ -289,6 +292,7 @@ input[type="text"] { height: 28px; padding: 0 7px; font-size: 10px; }
   .diff-row { grid-template-columns: 1fr; gap: 4px; padding: 9px; }
   .diff-arrow { display: none; }
   .diff-value { min-height: 28px; }
+  .role-pool-list { grid-template-columns: 1fr; }
   .pool-control-grid { grid-template-columns: 1fr; gap: 8px; }
   .app-footer { align-items: flex-start; flex-direction: column; gap: 7px; }
 }
