@@ -4,7 +4,6 @@ import {
   Ban,
   Check,
   CheckCircle2,
-  ChevronDown,
   CircleDot,
   Copy,
   GitCompareArrows,
@@ -35,10 +34,10 @@ import type {
   PickNotice,
   Role,
   SeriesState,
-  ViabilityGameResult,
   ViabilityTeamResult,
 } from "./types";
 import { ROLES } from "./types";
+import { chain, download, preset, readMemo, status, verdict } from "./scenarios";
 
 type PlanState = Record<BranchKey, SeriesState>;
 type HistoryState = Record<BranchKey, HistoryItem[]>;
@@ -220,6 +219,7 @@ function BranchComparison({
         }
       />
 
+      <div className="verdict" role="status"><strong>Verdict · </strong>{evaluation ? verdict(evaluation) : "Awaiting rules engine results…"}</div>
       <div className="branch-grid">
         {(["plan_a", "plan_b"] as BranchKey[]).map((branch) => {
           const branchEvaluation = getBranchEvaluation(evaluation, branch);
@@ -251,6 +251,10 @@ function BranchComparison({
                 })}
               </div>
 
+              {branchEvaluation?.first_blocking_location && <div className="chain">
+                <strong>Blocker chain</strong>
+                {chain(plans[branch], branchEvaluation).map((step, i) => <span key={i}>{i > 0 && " → "}{step}</span>)}
+              </div>}
               <div className="history-strip">
                 <div className="history-strip-label"><History size={14} /> Branch history</div>
                 {histories[branch].length === 0 ? (
@@ -399,6 +403,7 @@ function ViabilityPanel({
 }
 
 function DraftBoard({
+  focus, setFocus, evaluation,
   branch,
   series,
   notices,
@@ -406,6 +411,9 @@ function DraftBoard({
   onAddBan,
   onRemoveBan,
 }: {
+  focus: number;
+  setFocus: (game: number) => void;
+  evaluation: BranchEvaluation | null;
   branch: BranchKey;
   series: SeriesState;
   notices: Record<string, PickNotice>;
@@ -416,17 +424,29 @@ function DraftBoard({
   const [banSelections, setBanSelections] = useState<Record<string, string>>({});
 
   return (
+    <>
+    <div className="tools">
+      <strong>Focus Compare: Game 1{focus !== 1 && ` ↔ Game ${focus}`}</strong>
+      {series.games.map((_, index) => {
+        const n = index + 1;
+        const late = n === 4 || n === 5 ? evaluation?.games[n] : null;
+        const messages = Object.entries(notices).filter(([key]) => key.startsWith(`${branch}-${n}-`));
+        const state = !evaluation || messages.some(([, item]) => item.tone === "error") ? "pending"
+          : late ? status(late) : messages.some(([, item]) => item.tone === "blocked") ? "blocked" : "legal";
+        return <button className="button game-pill" key={n} aria-pressed={focus === n} onClick={() => setFocus(n)}>
+          <span className={`dot ${state}`} />Game {n} · {state}
+        </button>;
+      })}
+    </div>
+    <p className="game-rule-note">Bans reset each game · picks lock Fearless-wide</p>
     <div className="draft-board">
       {series.games.slice(0, 5).map((game, gameIndex) => {
         const gameNumber = gameIndex + 1;
+        if (gameNumber !== 1 && gameNumber !== focus) return null;
         return (
           <article className="game-card" key={gameNumber}>
             <div className="game-card-heading">
-              <div>
-                <span className="game-kicker">GAME {String(gameNumber).padStart(2, "0")}</span>
-                <h3>{gameNumber < 4 ? "Series setup" : "Win-condition pressure test"}</h3>
-              </div>
-              <span className="game-rule-note">Bans reset each game · picks lock Fearless-wide</span>
+              <h3>Game {gameNumber}</h3>
             </div>
 
             <div className="draft-table" role="table" aria-label={`Game ${gameNumber} draft picks`}>
@@ -443,13 +463,13 @@ function DraftBoard({
                     const pool = series.pools[team]?.[role];
                     const currentPick = readPick(series, gameIndex, team, role);
                     return (
-                      <div className="pick-cell" key={team}>
+                      <div className="pick-cell" key={team} data-team={team}>
                         <select
                           value={currentPick}
                           aria-label={`${BRANCH_LABELS[branch]} Game ${gameNumber} ${team} ${role} pick`}
                           onChange={(event) => onPickChange(gameNumber, team, role, event.target.value)}
                         >
-                          <option value="">Unassigned</option>
+                          <option value="">Select champion...</option>
                           {pool?.champions.map((option) => (
                             <option value={option.champion} key={option.champion}>{option.champion}</option>
                           ))}
@@ -493,7 +513,7 @@ function DraftBoard({
                             onAddBan(gameNumber, team, champion);
                           }}
                         >
-                          <option value="">+ Add ban</option>
+                          <option value="">Select champion to ban...</option>
                           {championOptions.map((champion) => <option value={champion} key={champion}>{champion}</option>)}
                         </select>
                       </div>
@@ -506,6 +526,7 @@ function DraftBoard({
         );
       })}
     </div>
+    </>
   );
 }
 
@@ -663,6 +684,20 @@ function App() {
   const [evaluationError, setEvaluationError] = useState<string | null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const evaluationRequest = useRef(0);
+  const [focus, setFocus] = useState(4);
+  const [memoError, setMemoError] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const generation = useRef(0);
+
+  function replacePlans(next: PlanState, title: string, game = 4) {
+    generation.current++;
+    setMemoError(false);
+    setFocus(game);
+    setActiveBranch("plan_a");
+    setPickNotices({});
+    setPlans(next);
+    setHistories({ plan_a: [makeHistory(title, "Plan A")], plan_b: [makeHistory(title, "Plan B")] });
+  }
 
   const runEvaluation = useCallback(async (nextPlans: PlanState) => {
     const requestId = evaluationRequest.current + 1;
@@ -710,9 +745,32 @@ function App() {
 
   useEffect(() => {
     if (!plans || loading) return;
+    evaluationRequest.current++;
+    setEvaluation(null);
+    setEvaluationError(null);
+    setIsEvaluating(true);
     const timer = window.setTimeout(() => void runEvaluation(plans), 400);
     return () => window.clearTimeout(timer);
   }, [plans, loading, runEvaluation]);
+
+  useEffect(() => {
+    if (!plans) return;
+    let cancelled = false;
+    const series = plans[activeBranch];
+    series.games.forEach((game, index) => {
+      for (const [team, picks] of Object.entries(game.picks)) {
+        for (const [role, champion] of Object.entries(picks)) {
+          const key = `${activeBranch}-${index + 1}-${team}-${role}`;
+          validatePick({ series, game_number: index + 1, team, role, champion }).then(result => {
+            if (!cancelled) setPickNotices(current => ({ ...current, [key]: { tone: result.allowed ? "allowed" : "blocked", message: result.explanation } }));
+          }).catch(error => {
+            if (!cancelled) setPickNotices(current => ({ ...current, [key]: { tone: "error", message: error.message } }));
+          });
+        }
+      }
+    });
+    return () => { cancelled = true; };
+  }, [plans, activeBranch]);
 
   const differences = useMemo(
     () => (plans ? collectDifferences(plans.plan_a, plans.plan_b) : []),
@@ -739,7 +797,7 @@ function App() {
     if (!plans) return;
     const branch = activeBranch;
     const noticeKey = `${branch}-${gameNumber}-${team}-${role}`;
-    const currentPick = readPick(plans[branch], gameNumber - 1, team, role);
+    const request = generation.current;
 
     if (!champion) {
       updatePlan(branch, (next) => {
@@ -762,6 +820,7 @@ function App() {
         role,
         champion,
       });
+      if (request !== generation.current) return;
       setPickNotices((current) => ({
         ...current,
         [noticeKey]: { tone: result.allowed ? "allowed" : "blocked", message: result.explanation },
@@ -775,6 +834,7 @@ function App() {
         appendHistory(branch, "Pick changed", `Game ${gameNumber} · ${team} ${role} → ${champion}`);
       }
     } catch (error) {
+      if (request !== generation.current) return;
       setPickNotices((current) => ({
         ...current,
         [noticeKey]: { tone: "error", message: error instanceof Error ? error.message : "Validation failed." },
@@ -805,6 +865,8 @@ function App() {
   const handleDuplicate = useCallback(() => {
     if (!plans) return;
     const duplicate = cloneSeries(plans.plan_a);
+    generation.current++;
+    setPickNotices({});
     setPlans({ plan_a: cloneSeries(plans.plan_a), plan_b: duplicate });
     appendHistory("plan_b", "Plan A duplicated", "Plan B now matches the current Plan A snapshot");
   }, [appendHistory, plans]);
@@ -844,7 +906,7 @@ function App() {
   const activeEvaluation = getBranchEvaluation(evaluation, activeBranch);
 
   return (
-    <AppFrame online synthetic={sample.synthetic} isEvaluating={isEvaluating}>
+    <AppFrame online={!evaluationError} synthetic={sample.synthetic} isEvaluating={isEvaluating}>
       <div className="dashboard-intro">
         <div>
           <div className="eyebrow"><Sparkles size={14} /> Synthetic Bo5 · no external GRID files</div>
@@ -854,6 +916,26 @@ function App() {
         <div className="intro-fact"><Shield size={20} /><span><b>Fearless-wide locks</b><br />Earlier picks are unavailable to both teams.</span></div>
       </div>
 
+      <div className="tools">
+        <button className="button primary" onClick={() => replacePlans(preset(sample, "engage"), "Early Engage Gamble")}>Demo: Early Engage Gamble</button>
+        <button className="button" onClick={() => replacePlans(preset(sample, "ban"), "Non-Carrying Ban", 2)}>Demo: Non-Carrying Ban</button>
+        <button className="button secondary" onClick={() => replacePlans(preset(sample, "reset"), "Sample reset")}>Reset Sample</button>
+        <button className="button" onClick={() => download("json", JSON.stringify({ version: 1, ...plans, evaluation }, null, 2))}>Export memo (.json)</button>
+        <button className="button" onClick={() => fileInput.current?.click()}>Import memo</button>
+        <input hidden type="file" accept=".json" ref={fileInput} onChange={async event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          try { replacePlans(readMemo(await file.text(), sample), "Memo imported"); }
+          catch { setMemoError(true); }
+        }} />
+        <button className="text-button" disabled={!evaluation} onClick={() => evaluation && download("md", [
+          "# SeriesForge decision memo", verdict(evaluation),
+          ...(["plan_a", "plan_b"] as const).map(key => `## ${BRANCH_LABELS[key]}\n\n${chain(plans[key], evaluation[key]).join(" → ") || "Both games viable."}`),
+          "## Changes (A → B)", differences.map(d => `- ${d.label}: ${d.planA} → ${d.planB}`).join("\n") || "No changes.",
+        ].join("\n\n"))}>Download summary (.md)</button>
+      </div>
+      {memoError && <p role="alert" className="inline-alert error">Invalid memo. Choose a SeriesForge JSON export for this sample.</p>}
       <BranchComparison
         plans={plans}
         evaluation={evaluation}
@@ -889,9 +971,10 @@ function App() {
         />
         <div className="active-branch-banner">
           <div><span>Editing</span><strong>{BRANCH_LABELS[activeBranch]}</strong><small>{BRANCH_SUBTITLES[activeBranch]} · {histories[activeBranch].length} history events retained</small></div>
-          <div className="server-eval-label"><Activity size={15} /> {isEvaluating ? "Evaluating latest branch state…" : "Scores synced with rules engine"}</div>
+          <div className="server-eval-label"><Activity size={15} /> {evaluationError ? "Evaluation unavailable" : isEvaluating ? "Evaluating latest branch state…" : "Scores synced with rules engine"}</div>
         </div>
         <DraftBoard
+          focus={focus} setFocus={setFocus} evaluation={activeEvaluation}
           branch={activeBranch}
           series={plans[activeBranch]}
           notices={pickNotices}
